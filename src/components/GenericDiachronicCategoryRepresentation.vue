@@ -15,12 +15,13 @@
                   @moment="droppedMoment">
           <DragElement
             class="genericdiachroniccategory"
-            :style="{ backgroundColor: genericdiachroniccategory.color || 'transparent' }"
             @click="debug"
             type="genericdiachroniccategory"
             :data="genericdiachroniccategory.id">
             <q-icon
               ref="handle"
+              :style="{ color: genericdiachroniccategory.color || 'black' ,
+                       border: '1px solid gray' }"
               class="genericdiachroniccategory-handle"
               size="xs"
               name="mdi-alpha-d-box" />
