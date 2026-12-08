@@ -21,6 +21,13 @@ const routes: RouteRecordRaw[] = [
         props: true
       },
       { path: 'episodes/:projectId', name: 'episodes', component: () => import('pages/EpisodeAnalysisPage.vue'), props: true },
+      { path: 'interviews/:projectId', name: 'interviews', component: () => import('pages/InterviewsListPage.vue'), props: true },
+      { path: 'interviews/:projectId/:interviewId', name: 'interview-detail', component: () => import('pages/InterviewWorkspacePage.vue'), props: true },
+      { path: 'sequence-alignment/:projectId', name: 'sequence-alignment', component: () => import('pages/SequenceAlignmentPage.vue'), props: true },
+      { path: 'transition-graph/:projectId', name: 'transition-graph', component: () => import('pages/TransitionGraphPage.vue'), props: true },
+      { path: 'diachronic-synchronic-matrix/:projectId', name: 'diachronic-synchronic-matrix', component: () => import('pages/DiachronicSynchronicMatrixPage.vue'), props: true },
+      { path: 'synchronic-organizer/:projectId', name: 'synchronic-organizer', component: () => import('pages/SynchronicOrganizerPage.vue'), props: true },
+      { path: 'generic-synchronic-graph/:projectId', name: 'generic-synchronic-graph', component: () => import('pages/GenericSynchronicGraphPage.vue'), props: true },
       { path: 'project/:projectId', name: 'project', component: () => import('pages/ProjectPage.vue'), props: true },
       { path: 'init', name: 'init', component: () => import('pages/InitPage.vue'), props: { source: './OPEVA-G1.upmt' } },
       { path: 'example', name: 'example', component: () => import('pages/InitPage.vue'), props: { source: './assets/example.upmt' } },
