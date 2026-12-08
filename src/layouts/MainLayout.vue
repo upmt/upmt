@@ -65,7 +65,7 @@
             Development version
           </q-btn>
           <span
-            v-if="router.currentRoute.value.name == 'project'">
+            v-if="['project', 'interviews', 'interview-detail', 'sequence-alignment', 'transition-graph', 'diachronic-synchronic-matrix', 'synchronic-organizer'].includes(String(router.currentRoute.value.name))">
             <q-btn
               :disable="!history.canUndo"
               @click="doUndo"
@@ -89,6 +89,19 @@
               </q-tooltip>
             </q-btn>
           </span>
+          <q-btn
+            v-if="currentProject && isDiachronicRoute"
+            dense
+            flat
+            round
+            :color="projectInfoHasItems ? 'amber-3' : 'white'"
+            @click="projectInfoDrawerOpen = !projectInfoDrawerOpen"
+            icon="mdi-chat-outline"
+            aria-label="Project comments and notes">
+            <q-tooltip>
+              Project comments &amp; notes
+            </q-tooltip>
+          </q-btn>
           <q-btn
             v-if="currentProject"
             dense
@@ -213,6 +226,27 @@
       </q-scroll-area>
     </q-drawer>
 
+    <q-drawer
+      v-model="projectInfoDrawerOpen"
+      side="right"
+      overlay
+      bordered
+      >
+      <InfoPanel
+        v-if="currentProjectId && isDiachronicRoute"
+        :projectId="currentProjectId"
+        :genericGraphs="currentProjectGraphs"
+        :currentInterviewId="currentInterview?.id || ''" />
+      <q-btn
+        class="absolute-top-right"
+        flat
+        square
+        @click="projectInfoDrawerOpen = false"
+        size="md"
+        icon="mdi-chevron-double-right"
+        />
+    </q-drawer>
+
     <q-page-container>
       <router-view />
     </q-page-container>
@@ -233,6 +267,7 @@
   import { useInterfaceStore } from 'stores/interface'
   import { storeProject } from 'stores/storage'
   import NoteIcon from 'components/NoteIcon.vue'
+  import InfoPanel from 'components/InfoPanel.vue'
   import SettingsEditor from 'components/SettingsEditor.vue'
   import { VTour } from '@globalhive/vuejs-tour'
   import './vjt-style.css'
@@ -296,22 +331,32 @@
           menu.push({
               label: "Project editor",
               icon: 'mdi-semantic-web',
-              link: `/project/${currentProjectId.value}`
+              link: `/interviews/${currentProjectId.value}`
           })
           menu.push({
-              label: "Global diachronic",
-              icon: 'mdi-table',
-              link: `/spreadsheet/${currentProjectId.value}`
+              label: "Sequence alignment",
+              icon: 'mdi-align-horizontal-left',
+              link: `/sequence-alignment/${currentProjectId.value}`
           })
           menu.push({
-              label: "Episode analysis",
-              icon: 'mdi-table',
-              link: `/episodes/${currentProjectId.value}`
+              label: "Transition graph",
+              icon: 'mdi-transit-connection-variant',
+              link: `/transition-graph/${currentProjectId.value}`
+          })
+          menu.push({
+              label: "Diachronic × Synchronic matrix",
+              icon: 'mdi-grid',
+              link: `/diachronic-synchronic-matrix/${currentProjectId.value}`
+          })
+          menu.push({
+              label: "Synchronic organizer",
+              icon: 'mdi-file-tree-outline',
+              link: `/synchronic-organizer/${currentProjectId.value}`
           })
           menu.push({
               label: "Synchronic graph",
               icon: 'mdi-graph',
-              link: `/synchronic-graph/${currentProjectId.value}`
+              link: `/generic-synchronic-graph/${currentProjectId.value}`
           })
           menu.push({
               label: "Synchronic Models",
@@ -328,6 +373,26 @@
               icon: 'mdi-format-quote-close-outline',
               link: `/descriptems/${currentProjectId.value}`
           })
+          menu.push({
+              label: "Global diachronic",
+              icon: 'mdi-table',
+              link: `/spreadsheet/${currentProjectId.value}`
+          })
+          menu.push({
+              label: "Episode analysis",
+              icon: 'mdi-table',
+              link: `/episodes/${currentProjectId.value}`
+          })
+          menu.push({
+              label: "Project editor (legacy)",
+              icon: 'mdi-semantic-web',
+              link: `/project/${currentProjectId.value}`
+          })
+          menu.push({
+              label: "Synchronic graph (legacy)",
+              icon: 'mdi-graph',
+              link: `/synchronic-graph/${currentProjectId.value}`
+          })
       }
       if (isExpertMode.value) {
           menu = menu.concat([
@@ -343,6 +408,39 @@
 
   const leftDrawerOpen = ref(false)
   const rightDrawerOpen = ref(false)
+  const projectInfoDrawerOpen = ref(false)
+
+  const DIACHRONIC_ROUTE_NAMES = [
+      'interviews',
+      'interview-detail',
+      'sequence-alignment',
+      'transition-graph',
+      'diachronic-synchronic-matrix',
+      'synchronic-organizer',
+      'generic-synchronic-graph'
+  ]
+
+  const isDiachronicRoute = computed(() =>
+      DIACHRONIC_ROUTE_NAMES.includes(String(router.currentRoute.value.name))
+  )
+
+  const currentProjectGraphs = computed(() => {
+      if (currentProjectId.value) {
+          return store.getGenericSynchronicGraphs(currentProjectId.value)
+      }
+      return {
+          categories: [],
+          byName: {},
+          instanceIdToContainerInfo: {},
+          errorCount: 0,
+          specificSynchronicCategoryPath: () => []
+      }
+  })
+
+  const projectInfoHasItems = computed(() => {
+      if (!currentProjectId.value) return false
+      return store.getNotes(currentProjectId.value).length > 0 || currentProjectGraphs.value.errorCount > 0
+  })
 
   function toggleLeftDrawer () {
       leftDrawerOpen.value = !leftDrawerOpen.value

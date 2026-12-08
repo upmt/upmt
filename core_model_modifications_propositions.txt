@@ -1,0 +1,55 @@
+# Propositions de modifications du cœur de µPMT (modèles, store et composants existants)
+
+Ce fichier recense les améliorations et corrections à envisager ultérieurement dans le code cœur de µPMT (hors périmètre de la branche d'intégration isolée `feat/generic-diachronic-views`).
+
+---
+
+## 1. Nom fixe `"DiachronicCategory"` lors de la création de catégories / sous-catégories diachroniques génériques
+
+### Problème constaté
+- Alors que le bouton `+` en bas de `GenericDiachronicCategoriesRepresentation.vue` génère un nom incrémenté via `istore.newGDCId()` (`GDC1`, `GDC2`, etc.), les menus contextuels d'origine passent la chaîne codée en dur `"DiachronicCategory"` :
+  - `src/components/GenericDiachronicCategoryRepresentation.vue` (ligne 233) : action `Add subcategory` → `store.addGenericDiachronicSubcategory("DiachronicCategory", genericdiachroniccategory.value)`
+  - `src/components/ModelFolderRepresentation.vue` (ligne 124) : action `Add a category` → `store.addGenericDiachronicCategory("DiachronicCategory", modelfolder.value)`
+- Les actions du store (`addGenericDiachronicCategory` et `addGenericDiachronicSubcategory` dans `src/stores/projectStore.ts`) enregistrent le `name` tel quel sans vérifier son unicité.
+- Conséquence : créer plusieurs catégories ou sous-catégories depuis les menus contextuels produit systématiquement des doublons de nom `"DiachronicCategory"` (avec des `id` UUID distincts), ce qui crée de la confusion dans l'arbre, les sélecteurs et les vues d'analyse.
+- Note : `istore.resetIndexes(...)` dans `src/stores/interface.ts` n'initialise pas non plus le compteur `GDCIndex` à partir des catégories diachroniques génériques déjà existantes du projet.
+
+### Suggestion de fix
+1. **Utiliser `istore.newGDCId()` partout lors de la création par défaut** :
+   - Remplacer `"DiachronicCategory"` par `istore.newGDCId()` dans :
+     - `src/components/GenericDiachronicCategoryRepresentation.vue` (`Add subcategory`)
+     - `src/components/ModelFolderRepresentation.vue` (`Add a category`)
+     - ainsi que dans leurs copies globales (`GlobalGenericDiachronicCategory.vue`, `GlobalModelFolder.vue`).
+2. **Initialiser le compteur GDC à l'ouverture d'un projet** :
+   - Étendre `istore.resetIndexes(...)` (dans `src/stores/interface.ts`) pour prendre aussi en compte les noms existants des `GenericDiachronicCategory` du projet, afin que `newGDCId()` démarre toujours au-delà du dernier index existant (`GDC1`, `GDC2`, ...).
+3. **Optionnel — Sécurisation côté store ou saisie directe** :
+   - Soit ouvrir directement un dialogue de saisie / édition du nom à la création, soit garantir dans `addGenericDiachronicCategory` / `addGenericDiachronicSubcategory` qu'un nom vide ou déjà utilisé dans la même fratrie reçoit un suffixe unique.
+
+---
+
+## 2. Suppression incomplète et non atomique d'une interview (`deleteInterview`)
+
+### Problème constaté
+- Dans `src/stores/projectStore.ts` (lignes 1295–1298), l'action `deleteInterview(interviewId)` contient déjà un `// FIXME: check cascaded deletion of elements` et se contente d'exécuter :
+  ```ts
+  repo.Interview.where('id', interviewId).delete()
+  ```
+- **Cascade Pinia ORM brisée (orphelins en mémoire)** :
+  - `Interview` (`src/stores/models/interview.ts`) déclare `@OnDelete('cascade')` sur `annotations` et `analysis`.
+  - Mais `Analysis` (`src/stores/models/analysis.ts`, ligne 18) ne déclare **pas** `@OnDelete('cascade')` sur `rootMoment` (`Moment`), ce qui stoppe immédiatement la cascade.
+  - Par ailleurs, `Moment` (`src/stores/models/moment.ts`, lignes 28, 30, 38) ne cascade pas vers `justification`, `specificsynchronicmodel` ni `DiachronicAssociation`, et `SpecificSynchronicCategory` (`src/stores/models/specificsynchroniccategory.ts`, ligne 29) ne cascade pas vers `justification` (et ses `Descriptem`).
+  - **Conséquences dans la session courante** : les `SpecificSynchronicCategory` orphelines continuent d'apparaître dans le modèle synchronique générique (`getGenericSynchronicGraphs` interroge directement `repo.SpecificSynchronicCategory`), et les `Moment` / `DiachronicAssociation` orphelins faussent les compteurs d'instances des catégories diachroniques génériques tant que le projet n'est pas rechargé depuis JSON.
+- **Absence de transaction `piniaHistory`** : `deleteInterview` n'ouvre pas de transaction `history.beginTransaction(...)` / `history.commitTransaction()`, ce qui empêche l'annulation (*Undo / Redo*) en une seule opération atomique.
+
+### Suggestion de fix
+1. **Encadrer `deleteInterview(interviewId)` dans une transaction `piniaHistory`** (`beginTransaction` / `commitTransaction` avec `rollbackTransaction` en cas d'erreur).
+2. **Supprimer explicitement toute la descendance** (des feuilles vers la racine) dans `deleteInterview` avant de supprimer l'`Interview` :
+   - `Descriptem` (`interviewId` et ceux rattachés aux `Justification` des `Moment` / `SpecificSynchronicCategory` de l'interview),
+   - `Justification` (rattachées aux `Moment` et `SpecificSynchronicCategory` de l'interview),
+   - `SpecificSynchronicCategory` (rattachées aux `SpecificSynchronicModel` de ses moments ou à `interviewId`),
+   - `SpecificSynchronicModel` (rattachés aux `Moment` de l'interview),
+   - `DiachronicAssociation` (rattachées aux `Moment` de l'interview),
+   - `Moment` (`interviewId` / `analysisId`),
+   - `Analysis` (`interviewId`) et `Annotation` (`interviewId`),
+   - enfin `Interview` (`id`).
+3. **Compléter les `@OnDelete('cascade')` manquants** dans les modèles (`Analysis.rootMoment`, `Moment.justification`, `Moment.specificsynchronicmodel`, `SpecificSynchronicCategory.justification`) afin de rendre aussi les suppressions unitaires cohérentes (ex. `deleteMoment`).
