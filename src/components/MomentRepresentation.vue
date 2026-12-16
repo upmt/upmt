@@ -23,9 +23,65 @@
     </DropZone>
 
     <div :class="[ 'moment', { 'transitional': moment.isTransitional } ]"
-         :style="{ backgroundColor: moment.color || 'transparent' }"
+         :style="momentStyle"
          v-if="moment"
          :data-moment="moment.id">
+
+      <DropZone data="header"
+                types="upmt/genericdiachroniccategory"
+                class="generic-diachronic-categories flex column"
+                @genericdiachroniccategory="droppedGenericDiachronicCategory">
+        <div
+          v-if="moment.genericdiachroniccategories.length">
+          <div
+            v-for="category in moment.genericdiachroniccategories"
+            class="generic-diachronic-category flex row text-bold"
+            :style="{ backgroundColor: category.color || 'transparent' }"
+            :key="category.id">
+            <q-icon
+              flat
+              dense
+              size="xs"
+              name="mdi-alpha-d-box"
+              ></q-icon>
+            <div class="generic-diachronic-category-name">{{ category.fullName }}</div>
+          </div>
+        </div>
+        <div v-else
+             class="generic-diachronic-category flex row"
+             :key="undefined">
+          <q-icon
+            flat
+            dense
+            size="xs"
+            name="mdi-alpha-d-box"
+            ></q-icon>
+          <div class="generic-diachronic-category-name text-italic">Undefined generic category</div>
+        </div>
+        <q-menu class="column"
+                anchor="top middle"
+                self="center middle">
+          <div  v-for="category in moment.genericdiachroniccategories"
+                class="flex row justify-between"
+                :key="category.id">
+            <q-btn
+              :label="category.fullName"
+              align="left"
+              :style="{ backgroundColor: category.color || 'transparent' }"
+              size="sm"
+              no-caps
+              flat
+              dense>
+            </q-btn>
+            <q-btn
+              icon="mdi-delete"
+              title="Remove category"
+              dense
+              @click="removeGenericDiachronicCategory(category.id)"
+              size="sm" />
+          </div>
+        </q-menu>
+      </DropZone>
 
       <DropZone data="header"
                 types="upmt/descriptem upmt/annotation upmt/selection upmt/color upmt/specificsynchroniccategory upmt/genericsynchroniccategory upmt/specificsynchronicmodel upmt/genericdiachroniccategory upmt/moment"
@@ -69,43 +125,6 @@
                 </q-popup-edit>
               </span>
             </DragElement>
-            <q-btn
-              v-if="moment.genericdiachroniccategories.length"
-              size="xs"
-              dense
-              flat
-              icon="mdi-alpha-d-box">
-              <q-tooltip anchor="top middle" self="center middle" class="flex column bg-white text-black shadow-1">
-                <div  v-for="category in moment.genericdiachroniccategories"
-                      :style="{ backgroundColor: category.color || 'transparent' }"
-                      :key="category.id">
-                  {{ category.fullName }}
-                </div>
-              </q-tooltip>
-              <q-menu class="column"
-                      anchor="top middle"
-                      self="center middle">
-                <div  v-for="category in moment.genericdiachroniccategories"
-                      class="flex row justify-between"
-                      :key="category.id">
-                  <q-btn
-                    :label="category.fullName"
-                    align="left"
-                    :style="{ backgroundColor: category.color || 'transparent' }"
-                    size="sm"
-                    no-caps
-                    flat
-                    dense>
-                  </q-btn>
-                  <q-btn
-                    icon="mdi-delete"
-                    title="Remove category"
-                    dense
-                    @click="removeGenericDiachronicCategory(category.id)"
-                    size="sm" />
-                </div>
-              </q-menu>
-            </q-btn>
             <NoteIcon
               :element="moment" />
             <div class="element-toolbar on-name-hover">
@@ -124,7 +143,7 @@
             </JustificationRepresentation>
           </div>
 
-          <div class="moment-synchronic-specific-model flex row"
+          <div class="moment-synchronic-specific-model flex row bg-white"
                :class="{ 'moment-synchronic-specific-model-edited': isEditedModel }">
             <SpecificSynchronicModelOverview
               @click="editModel(moment.specificsynchronicmodel?.id || '')"
@@ -232,6 +251,15 @@
   const moment = computed(() => store.getMoment(props.momentId))
 
   const isEditedModel = computed(() => moment.value?.specificsynchronicmodel?.id === editedSpecificSynchronicModelId.value)
+
+  const momentStyle = computed(() => {
+      if (moment.value)
+          return {
+              backgroundColor: moment.value.color || (moment.value.isTransitional ? 'var(--transitional-color)' : 'transparent')
+          }
+      else
+          return {}
+  })
 
   function debug () {
       (window as any).moment = moment.value
@@ -474,7 +502,8 @@
       display: flex;
       flex-direction: column;
       width: 100%;
-      border: 1px solid transparent;
+      border: 1px solid grey;
+      border-radius: 3px;
       position: relative;
   }
   .highlighted .moment {
@@ -484,7 +513,6 @@
       background-color: var(--highlighted-color);
   }
   .moment-body {
-      border: 1px solid grey;
       display: flex;
       justify-content: center;
       flex-grow: 1;
@@ -506,6 +534,13 @@
       height: 80vh;
       width: var(--transitional-bar-width);
       background-color: var(--transitional-color);
+   }
+  .generic-diachronic-category {
+      border-bottom: 1px solid gray;
+  }
+  .generic-diachronic-categories {
+      border: none;
+      background-color: #f4f4f4;
   }
   .moment-handle {
       opacity: .5;
@@ -529,6 +564,8 @@
   }
   .moment-synchronic-specific-model {
       min-height: 1em;
+      margin-top: .5em;
+      border-radius: 3px;
   }
   .moment-synchronic-specific-model-edited {
       border: 3px dotted blue;

@@ -86,6 +86,9 @@
     border: 1px solid transparent;
     display: flex;
     flex-direction: row;
+    }
+  .dropzone.column {
+        flex-direction: column;
   }
   .dropzone.empty-padding {
       margin-bottom: 4px;
