@@ -502,6 +502,16 @@ export const useProjectStore = defineStore('projectStore', () => {
       .find(id)
   }
 
+  function getGenericDiachronicCategories (projectId: string) {
+    if (projectId) {
+      return repo.GenericDiachronicCategory
+        .where('projectId', projectId)
+        .get()
+    } else {
+      return []
+    }
+  }
+
   function getInterviewAnnotations (interviewId: string) {
     // Return the annotations defined on a specific interview
     return repo.Annotation.where('interviewId', interviewId).with('interview').get()
@@ -1841,6 +1851,7 @@ export const useProjectStore = defineStore('projectStore', () => {
     createDetachedModel,
     getDetachedModel,
     getDetachedModels,
+    getGenericDiachronicCategories,
     getGenericDiachronicCategory,
     getInterview,
     getInterviewAnnotations,

@@ -58,28 +58,21 @@
             ></q-icon>
           <div class="generic-diachronic-category-name text-italic">Undefined generic category</div>
         </div>
-        <q-menu class="column"
-                anchor="top middle"
-                self="center middle">
-          <div  v-for="category in moment.genericdiachroniccategories"
-                class="flex row justify-between"
-                :key="category.id">
-            <q-btn
-              :label="category.fullName"
-              align="left"
-              :style="{ backgroundColor: category.color || 'transparent' }"
-              size="sm"
-              no-caps
-              flat
-              dense>
-            </q-btn>
-            <q-btn
-              icon="mdi-delete"
-              title="Remove category"
-              dense
-              @click="removeGenericDiachronicCategory(category.id)"
-              size="sm" />
-          </div>
+        <q-menu class="column">
+          <q-btn
+            v-for="[category, level] in genericDiachronicCategories"
+            :key="category.id"
+            :label="category.name"
+            :icon-right="genericDiachronicCategoryIds.includes(category.id) ? 'mdi-delete' : ''"
+            :padding="`0 ${level * 24}px`"
+            :style="{ backgroundColor: category.color || 'transparent' }"
+            no-caps
+            flat
+            dense
+            align="left"
+            @click="addOrRemoveGenericDiachronicCategory(category)"
+            v-close-popup>
+          </q-btn>
         </q-menu>
       </DropZone>
 
@@ -219,6 +212,7 @@
   import { computed } from 'vue'
   import { storeToRefs } from 'pinia'
 
+  import GenericDiachronicCategory from 'stores/models/genericdiachroniccategory'
   import ColorizeIcon from './ColorizeIcon.vue'
   import CustomExpansionItem from './CustomExpansionItem.vue'
   import DragElement from './DragElement.vue'
@@ -259,6 +253,47 @@
           }
       else
           return {}
+  })
+
+  const genericDiachronicCategoryIds = computed(()=> {
+      return moment.value ? moment.value.genericdiachroniccategories.map(category => category.id) : []
+  })
+
+  type IndexedCategory = [category: GenericDiachronicCategory, level: number]
+  const genericDiachronicCategories = computed((): IndexedCategory[] => {
+      // Flatten the hierarchy using the parentId attribute
+      function flatHierarchy (categories: GenericDiachronicCategory[]): IndexedCategory[] {
+          // Build a lookup of parentId -> children
+          const byParent = new Map<string | null | undefined, GenericDiachronicCategory[]>()
+          for (const category of categories) {
+              const parentId = category.parentId ?? null
+              const list = byParent.get(parentId)
+              if (list) {
+                  list.push(category)
+              } else {
+                  byParent.set(parentId, [ category ])
+              }
+          }
+
+          const items: IndexedCategory[] = []
+          const roots = byParent.get(null) ?? []
+
+          function walk (gdc: GenericDiachronicCategory, level: number): void {
+              items.push([ gdc, level ])
+              // Use children built from parentId rather than gdc.children.
+              const children = byParent.get(gdc.id) ?? []
+              children.forEach((child) => {
+                  walk(child, level + 1)
+              })
+          }
+
+          roots.forEach((root) => {
+              walk(root, 0)
+          })
+          return items
+      }
+      const output = moment.value ? flatHierarchy(store.getGenericDiachronicCategories(moment.value.projectId)) : []
+      return output
   })
 
   function debug () {
@@ -405,8 +440,13 @@
       }
   }
 
-  function removeGenericDiachronicCategory (categoryId: string) {
-      store.removeGenericDiachronicCategory(categoryId, props.momentId)
+  function addOrRemoveGenericDiachronicCategory (category: GenericDiachronicCategory) {
+      const categories = genericDiachronicCategoryIds.value ?? []
+      if (categories.includes(category.id)) {
+          store.removeGenericDiachronicCategory(category.id, props.momentId)
+      } else {
+          store.addGenericDiachronicCategoryToMoment(category.id, props.momentId)
+      }
   }
 
   function clearModel () {
