@@ -89,10 +89,15 @@
               v-for="(moment, index) in topLevelMoments"
               :key="moment.id"
               :momentId="moment.id"
+              :momentPathKey="`${selectedInterview?.label ?? ''}::${moment.name}`"
+              :parentMomentId="rootMoment.id"
+              :previousSiblingId="index > 0 ? topLevelMoments[index - 1]?.id ?? null : null"
               :depth="0"
               :isLast="index === topLevelMoments.length - 1"
               :collapsedIds="collapsedIds"
-              @toggle-collapse="toggleCollapse" />
+              :descriptemOrderMap="descriptemOrderByMoment"
+              @toggle-collapse="toggleCollapse"
+              @reorder-descriptem="onReorderDescriptem" />
           </template>
 
           <DropZone
@@ -145,7 +150,11 @@ import TextAnnotation from 'components/TextAnnotation.vue'
 import DragElement from 'components/DragElement.vue'
 import DropZone from 'components/DropZone.vue'
 import TextualMomentBlock from 'components/custom/TextualMomentBlock.vue'
-import { parseTextSelection } from 'components/custom/textualMomentsUtils'
+import {
+  loadDescriptemOrderMap,
+  parseTextSelection,
+  saveDescriptemOrderMap
+} from 'components/custom/textualMomentsUtils'
 
 defineOptions({
   name: 'TextualMomentsPage'
@@ -163,6 +172,7 @@ const history = useHistory()
 const splitterRatio = ref(55)
 const selectedInterviewId = ref('')
 const collapsedIds = ref<Set<string>>(new Set())
+const descriptemOrderByMoment = ref<Record<string, string[]>>({})
 
 const project = computed(() => {
   if (!props.projectId) {
@@ -194,6 +204,7 @@ watch(
   () => props.projectId,
   (projectId) => {
     collapsedIds.value = new Set()
+    descriptemOrderByMoment.value = loadDescriptemOrderMap(projectId)
     const interviews = project.value?.interviews ?? []
     const currentId = istore.currentInterview?.id
     const matching = interviews.find(i => i.id === currentId)
@@ -212,6 +223,15 @@ watch(selectedInterview, (interview) => {
   istore.setCurrentInterview(interview)
   collapsedIds.value = new Set()
 }, { immediate: true })
+
+function onReorderDescriptem (momentId: string, orderedIds: string[]) {
+  const next = {
+    ...descriptemOrderByMoment.value,
+    [momentId]: orderedIds
+  }
+  descriptemOrderByMoment.value = next
+  saveDescriptemOrderMap(props.projectId, next)
+}
 
 function toggleCollapse (momentId: string) {
   const next = new Set(collapsedIds.value)

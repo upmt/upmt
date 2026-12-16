@@ -56,12 +56,35 @@
           <NoteIcon :element="moment" />
 
           <span
-            v-if="isCollapsed && (descriptems.length || moment.children.length)"
+            v-if="isCollapsed && orderedDescriptems.length > 0"
             class="collapsed-summary">
-            ({{ t('collapsedSummary', { descriptems: descriptems.length, children: moment.children.length }) }})
+            ({{ t('collapsedSummary', { descriptems: orderedDescriptems.length }) }})
           </span>
 
           <q-space />
+
+          <div class="moment-level-controls">
+            <q-btn
+              flat
+              dense
+              round
+              size="xs"
+              icon="mdi-arrow-left"
+              :disable="!canPromote"
+              :aria-label="t('promoteMoment')"
+              :title="t('promoteMoment')"
+              @click="promoteMoment" />
+            <q-btn
+              flat
+              dense
+              round
+              size="xs"
+              icon="mdi-arrow-right"
+              :disable="!canDemote"
+              :aria-label="t('demoteMoment')"
+              :title="t('demoteMoment')"
+              @click="demoteMoment" />
+          </div>
 
           <div class="moment-actions">
             <q-btn
@@ -79,29 +102,39 @@
         <div
           v-if="!isCollapsed"
           class="textual-moment-descriptems">
-          <TextualDescriptemItem
-            v-for="descriptem in descriptems"
+          <DropZone
+            v-for="descriptem in orderedDescriptems"
             :key="descriptem.id"
-            :descriptemId="descriptem.id" />
+            :data="descriptem.id"
+            class="descriptem-reorder-dropzone"
+            types="upmt/descriptem"
+            @descriptem="onDropReorderDescriptem">
+            <TextualDescriptemItem
+              class="full-width"
+              :descriptemId="descriptem.id" />
+          </DropZone>
           <p
-            v-if="descriptems.length === 0"
+            v-if="orderedDescriptems.length === 0"
             class="empty-descriptems-hint">
             {{ t('dropDescriptemHint') }}
           </p>
         </div>
       </DropZone>
 
-      <div
-        v-if="!isCollapsed"
-        class="textual-moment-children">
+      <div class="textual-moment-children">
         <TextualMomentBlock
           v-for="(child, index) in moment.children"
           :key="child.id"
           :momentId="child.id"
+          :momentPathKey="`${currentMomentKey}/${child.name}`"
+          :parentMomentId="momentId"
+          :previousSiblingId="index > 0 ? moment.children[index - 1]?.id ?? null : null"
           :depth="props.depth + 1"
           :isLast="index === moment.children.length - 1"
           :collapsedIds="collapsedIds"
-          @toggle-collapse="emit('toggle-collapse', $event)" />
+          :descriptemOrderMap="descriptemOrderMap"
+          @toggle-collapse="emit('toggle-collapse', $event)"
+          @reorder-descriptem="(mId, ids) => emit('reorder-descriptem', mId, ids)" />
 
         <DropZone
           :data="`in:${momentId}`"
@@ -133,10 +166,9 @@
 <script setup lang="ts">
 /**
  * Recursive vertical textual block representing a Moment and its descriptems/sub-moments.
- * All data mutations go through native projectStore actions to preserve Undo/Redo integrity.
+ * Collapse hides only descriptems while keeping all sub-moment titles visible at every level.
  */
 import { computed } from 'vue'
-import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 import { useProjectStore } from 'stores/projectStore'
 import { useInterfaceStore } from 'stores/interface'
 import { useHistory } from 'stores/plugins/piniaHistory'
@@ -147,7 +179,14 @@ import NoteIcon from 'components/NoteIcon.vue'
 import ElementMenu from 'components/ElementMenu.vue'
 import type { NamedAction } from 'components/util'
 import TextualDescriptemItem from './TextualDescriptemItem.vue'
-import { isDescendantOrSelf, parseTextSelection } from './textualMomentsUtils'
+import {
+  getDescriptemStableKey,
+  isDescendantOrSelf,
+  orderDescriptems,
+  parseTextSelection,
+  reorderIdList
+} from './textualMomentsUtils'
+import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 
 defineOptions({
   name: 'TextualMomentBlock'
@@ -155,16 +194,22 @@ defineOptions({
 
 const props = withDefaults(defineProps<{
   momentId: string
+  momentPathKey: string
+  parentMomentId: string
+  previousSiblingId?: string | null
   depth?: number
   isLast?: boolean
   collapsedIds: ReadonlySet<string>
+  descriptemOrderMap: Readonly<Record<string, string[]>>
 }>(), {
+  previousSiblingId: null,
   depth: 0,
   isLast: false
 })
 
 const emit = defineEmits<{
   'toggle-collapse': [momentId: string]
+  'reorder-descriptem': [momentId: string, orderedIds: string[]]
 }>()
 
 const { t } = useTextualMomentsI18n()
@@ -173,8 +218,15 @@ const istore = useInterfaceStore()
 const history = useHistory()
 
 const moment = computed(() => store.getMoment(props.momentId))
+const currentMomentKey = computed(() => props.momentPathKey || moment.value?.name || props.momentId)
 const descriptems = computed(() => moment.value?.justification?.descriptems ?? [])
+const orderedDescriptems = computed(() =>
+  orderDescriptems(descriptems.value, props.descriptemOrderMap[currentMomentKey.value])
+)
 const isCollapsed = computed(() => props.collapsedIds.has(props.momentId))
+
+const canPromote = computed(() => props.depth > 0 && Boolean(props.parentMomentId))
+const canDemote = computed(() => Boolean(props.previousSiblingId))
 
 const momentName = computed({
   get: () => moment.value?.name ?? '',
@@ -190,6 +242,58 @@ const blockAccentStyle = computed(() => {
 
 function canMoveMomentToTarget (sourceMomentId: string, targetMomentId: string): boolean {
   return !isDescendantOrSelf(targetMomentId, sourceMomentId, id => store.getMoment(id))
+}
+
+function promoteMoment () {
+  if (canPromote.value) {
+    store.moveMoment(props.momentId, props.parentMomentId, 'after')
+  }
+}
+
+function demoteMoment () {
+  if (!props.previousSiblingId) {
+    return
+  }
+  const previousSibling = store.getMoment(props.previousSiblingId)
+  if (!previousSibling) {
+    return
+  }
+  const lastChild = previousSibling.children[previousSibling.children.length - 1]
+  if (lastChild) {
+    store.moveMoment(props.momentId, lastChild.id, 'after')
+  } else {
+    store.moveMoment(props.momentId, previousSibling.id, `in:${previousSibling.id}`)
+  }
+}
+
+function onDropReorderDescriptem (draggedId: string, targetId: string, event: DragEvent) {
+  const dragged = store.getDescriptem(draggedId)
+  if (!dragged || dragged.justification?.parentId !== props.momentId) {
+    return
+  }
+  event.stopPropagation()
+  if (draggedId === targetId) {
+    return
+  }
+  const currentKeys = orderedDescriptems.value.map(d => getDescriptemStableKey(d))
+  const draggedItem = orderedDescriptems.value.find(d => d.id === draggedId)
+  const targetItem = orderedDescriptems.value.find(d => d.id === targetId)
+  if (!draggedItem || !targetItem) {
+    return
+  }
+  const draggedKey = getDescriptemStableKey(draggedItem)
+  const targetKey = getDescriptemStableKey(targetItem)
+  const draggedIndex = currentKeys.indexOf(draggedKey)
+  const targetIndex = currentKeys.indexOf(targetKey)
+
+  let position: 'before' | 'after' = draggedIndex > targetIndex ? 'before' : 'after'
+  const targetEl = event.currentTarget as HTMLElement | null
+  if (targetEl && event.clientY > 0) {
+    const rect = targetEl.getBoundingClientRect()
+    position = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+  }
+  const nextKeys = reorderIdList(currentKeys, draggedKey, targetKey, position)
+  emit('reorder-descriptem', currentMomentKey.value, nextKeys)
 }
 
 function onDropAddSelection (selectionData: string) {
@@ -348,6 +452,14 @@ const menuActions = computed<NamedAction[]>(() => [
   margin-left: 4px;
 }
 
+.moment-level-controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  color: #57606a;
+}
+
 .moment-actions {
   display: flex;
   flex-direction: row;
@@ -365,6 +477,13 @@ const menuActions = computed<NamedAction[]>(() => [
   flex-direction: column;
   gap: 4px;
   margin-top: 4px;
+}
+
+.descriptem-reorder-dropzone {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 3px;
 }
 
 .empty-descriptems-hint {

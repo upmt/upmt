@@ -13,42 +13,57 @@
         :title="t('highlightTooltip')"
         @click="toggleHighlight">
         {{ descriptem.text }}
-        <q-popup-edit
-          v-model="descriptemJson"
-          :title="t('editDescriptemTitle')"
-          buttons
-          v-slot="scope">
-          <DescriptemModificationDialog
-            v-model="scope.value"
-            :initial="scope.initialValue" />
-        </q-popup-edit>
       </span>
       <div class="textual-descriptem-actions">
         <ElementMenu :actions="menuActions" />
       </div>
     </DragElement>
+
+    <q-dialog v-model="isEditDialogOpen">
+      <q-card class="edit-descriptem-card">
+        <q-card-section class="text-subtitle2">
+          {{ t('editDescriptemTitle') }}
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <DescriptemModificationDialog
+            v-if="isEditDialogOpen"
+            v-model="draftBounds"
+            :initial="initialBounds" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn
+            flat
+            dense
+            no-caps
+            :label="t('cancel')"
+            v-close-popup />
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="primary"
+            :label="t('save')"
+            @click="saveDescriptemBounds" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * Full multi-line textual representation of a descriptem for top-to-bottom reading.
- * Reuses DragElement, DescriptemModificationDialog, ElementMenu and native store actions.
+ * Direct click highlights in transcript; fragment editing is triggered from ElementMenu.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 import { useProjectStore } from 'stores/projectStore'
 import { useInterfaceStore } from 'stores/interface'
 import DragElement from 'components/DragElement.vue'
 import DescriptemModificationDialog from 'components/DescriptemModificationDialog.vue'
 import ElementMenu from 'components/ElementMenu.vue'
-import type { NamedAction } from 'components/util'
-
-interface DescriptemBounds {
-  startIndex: number
-  endIndex: number
-}
+import type { NamedAction, TextSelection } from 'components/util'
+import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 
 const props = defineProps<{
   descriptemId: string
@@ -62,21 +77,38 @@ const { highlightedDescriptemId } = storeToRefs(istore)
 const descriptem = computed(() => store.getDescriptem(props.descriptemId))
 const isHighlighted = computed(() => highlightedDescriptemId.value === props.descriptemId)
 
+const isEditDialogOpen = ref(false)
+const initialBounds = ref<TextSelection>({ startIndex: 0, endIndex: 0, interviewId: '' })
+const draftBounds = ref<TextSelection>({ startIndex: 0, endIndex: 0, interviewId: '' })
+
 function toggleHighlight () {
   highlightedDescriptemId.value = isHighlighted.value ? '' : props.descriptemId
 }
 
-const descriptemJson = computed({
-  get: () => (descriptem.value ? descriptem.value.toJSON() as DescriptemBounds : { startIndex: 0, endIndex: 0 }),
-  set: (value: DescriptemBounds) => {
-    store.updateDescriptem(props.descriptemId, {
-      startIndex: value.startIndex,
-      endIndex: value.endIndex
-    })
+function openEditDialog () {
+  if (!descriptem.value) {
+    return
   }
-})
+  const current: TextSelection = {
+    startIndex: descriptem.value.startIndex,
+    endIndex: descriptem.value.endIndex,
+    interviewId: descriptem.value.interviewId
+  }
+  initialBounds.value = { ...current }
+  draftBounds.value = { ...current }
+  isEditDialogOpen.value = true
+}
+
+function saveDescriptemBounds () {
+  store.updateDescriptem(props.descriptemId, {
+    startIndex: draftBounds.value.startIndex,
+    endIndex: draftBounds.value.endIndex
+  })
+  isEditDialogOpen.value = false
+}
 
 const menuActions = computed<NamedAction[]>(() => [
+  [t('editDescriptem'), openEditDialog],
   [t('duplicateDescriptem'), () => store.duplicateDescriptem(props.descriptemId)],
   [t('deleteDescriptem'), () => store.deleteDescriptem(props.descriptemId)]
 ])
@@ -126,5 +158,10 @@ const menuActions = computed<NamedAction[]>(() => [
 
 .textual-descriptem:hover .textual-descriptem-actions {
   opacity: 1;
+}
+
+.edit-descriptem-card {
+  min-width: 360px;
+  max-width: 720px;
 }
 </style>

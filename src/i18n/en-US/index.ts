@@ -24,9 +24,14 @@ export default {
     dropDescriptemHint: 'Drop text from the transcript to add a descriptem',
     addSubMoment: 'Add sub-moment',
     deleteMoment: 'Delete moment',
-    collapsedSummary: '{descriptems} descriptems, {children} sub-moments',
+    promoteMoment: 'Move up one level',
+    demoteMoment: 'Move down one level',
+    collapsedSummary: '{descriptems} descriptems',
     highlightTooltip: 'Click to highlight in transcript',
+    editDescriptem: 'Edit fragment',
     editDescriptemTitle: 'Select the appropriate text fragment',
+    cancel: 'Cancel',
+    save: 'Save',
     duplicateDescriptem: 'Duplicate',
     deleteDescriptem: 'Delete'
   }
