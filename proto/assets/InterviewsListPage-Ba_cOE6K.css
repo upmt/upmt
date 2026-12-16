@@ -1,0 +1,12 @@
+
+.interviews-empty-root[data-v-187da10e] {
+  background-color: #fafafa;
+  height: calc(100vh - 50px);
+}
+.empty-state-card[data-v-187da10e] {
+  max-width: 420px;
+  width: 100%;
+  border-radius: 10px;
+  border-color: #e2e8f0;
+  background: #ffffff;
+}

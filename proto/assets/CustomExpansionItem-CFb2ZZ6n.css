@@ -1,0 +1,16 @@
+
+.collapsed .expansion-body[data-v-e7755e11] {
+    display: none;
+}
+.expansion-body[data-v-e7755e11] {
+    margin-left: 16px;
+}
+.expansion-header[data-v-e7755e11] {
+    border: 1px solid transparent;
+}
+.expansion-header[data-v-e7755e11]:hover {
+    border: 1px dashed #ccc;
+}
+.expansion-icon[data-v-e7755e11] {
+    cursor: pointer;
+}

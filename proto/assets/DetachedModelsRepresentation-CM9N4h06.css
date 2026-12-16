@@ -1,0 +1,15 @@
+
+.detached-model[data-v-7da5d4fe] {
+    display: flex;
+    align-items: center;
+}
+
+.detachedmodels-container[data-v-24f1ae2f] {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+.detachedmodel-add[data-v-24f1ae2f] {
+    align-items: end;
+    padding-right: 20px;
+}
