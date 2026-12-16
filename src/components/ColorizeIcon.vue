@@ -43,8 +43,12 @@
     width: 8% !important;
     height: 8% !important;
     border-radius: 50%;
+    border: 1px solid #bbb;
     margin: 2px;
     position: relative;
+  }
+  .q-color-picker__cube:last-child  {
+      border: 1px solid transparent;
   }
   .q-color-picker__cube:last-of-type::after  {
       content: "";
