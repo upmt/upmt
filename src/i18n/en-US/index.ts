@@ -28,6 +28,7 @@ export default {
     deleteMoment: 'Delete moment',
     promoteMoment: 'Move up one level',
     demoteMoment: 'Move down one level',
+    dragMomentTooltip: 'Drag to move this moment (with all its descriptems) before, after, or under another moment',
     collapsedSummary: '{descriptems} descriptems',
     highlightTooltip: 'Click to highlight in transcript',
     splitMomentFromHere: 'Create moment from here',

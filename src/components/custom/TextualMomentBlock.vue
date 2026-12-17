@@ -39,20 +39,28 @@
 
           <DragElement
             type="moment"
-            class="moment-title-drag"
-            :data="momentId">
-            <span class="moment-title">
-              {{ momentName }}
-              <q-popup-edit
-                v-model="momentName"
-                auto-save
-                v-slot="scope">
-                <MomentNameInput
-                  :moment="moment"
-                  @change="scope.cancel" />
-              </q-popup-edit>
-            </span>
+            class="moment-drag-handle"
+            :data="momentId"
+            :title="t('dragMomentTooltip')">
+            <q-icon
+              size="xs"
+              name="mdi-drag-vertical" />
+            <q-icon
+              size="xs"
+              name="mdi-alpha-d-box-outline" />
           </DragElement>
+
+          <span class="moment-title">
+            {{ momentName }}
+            <q-popup-edit
+              v-model="momentName"
+              auto-save
+              v-slot="scope">
+              <MomentNameInput
+                :moment="moment"
+                @change="scope.cancel" />
+            </q-popup-edit>
+          </span>
 
           <NoteIcon :element="moment" />
 
@@ -258,9 +266,65 @@ function canMoveMomentToTarget (sourceMomentId: string, targetMomentId: string):
   return !isDescendantOrSelf(targetMomentId, sourceMomentId, id => store.getMoment(id))
 }
 
+function moveMomentSafe (sourceMomentId: string, referenceMomentId: string, where: string) {
+  const source = store.getMoment(sourceMomentId)
+  const reference = store.getMoment(referenceMomentId)
+  if (!source || !reference) {
+    return
+  }
+
+  let destination = reference
+  let insertIndex = 0
+  if (where.startsWith('in:')) {
+    const target = store.getMoment(where.slice(3))
+    if (!target) {
+      return
+    }
+    destination = target
+    insertIndex = destination.children.length
+  } else if (where === 'before' || where === 'after') {
+    const parent = store.getMoment(reference.parentId)
+    if (!parent) {
+      return
+    }
+    destination = parent
+    const refIndex = destination.children.findIndex(c => c.id === reference.id)
+    if (refIndex === -1) {
+      return
+    }
+    insertIndex = where === 'before' ? refIndex : refIndex + 1
+  }
+
+  const oldParentId = source.parentId
+  const siblingIds = destination.children.map(c => c.id)
+  const existingIndex = siblingIds.indexOf(sourceMomentId)
+  if (existingIndex !== -1) {
+    siblingIds.splice(existingIndex, 1)
+    if (existingIndex < insertIndex) {
+      insertIndex -= 1
+    }
+  }
+  siblingIds.splice(insertIndex, 0, sourceMomentId)
+
+  history.beginTransaction(`Move moment ${source.name}`)
+  store.updateMoment(sourceMomentId, { parentId: destination.id, childIndex: insertIndex })
+  siblingIds.forEach((id, index) => {
+    store.updateMoment(id, { childIndex: index })
+  })
+  if (oldParentId && oldParentId !== destination.id) {
+    const oldParent = store.getMoment(oldParentId)
+    oldParent?.children
+      .filter(c => c.id !== sourceMomentId)
+      .forEach((child, index) => {
+        store.updateMoment(child.id, { childIndex: index })
+      })
+  }
+  history.commitTransaction()
+}
+
 function promoteMoment () {
   if (canPromote.value) {
-    store.moveMoment(props.momentId, props.parentMomentId, 'after')
+    moveMomentSafe(props.momentId, props.parentMomentId, 'after')
   }
 }
 
@@ -272,12 +336,7 @@ function demoteMoment () {
   if (!previousSibling) {
     return
   }
-  const lastChild = previousSibling.children[previousSibling.children.length - 1]
-  if (lastChild) {
-    store.moveMoment(props.momentId, lastChild.id, 'after')
-  } else {
-    store.moveMoment(props.momentId, previousSibling.id, `in:${previousSibling.id}`)
-  }
+  moveMomentSafe(props.momentId, previousSibling.id, `in:${previousSibling.id}`)
 }
 
 function onDropReorderDescriptem (draggedId: string, targetId: string, event: DragEvent) {
@@ -340,14 +399,13 @@ function onDropMoveDescriptem (descriptemId: string) {
     return
   }
   history.beginTransaction(`Move descriptem to moment ${props.momentId}`)
-  store.addTextSelectionToMoment(
-    {
-      startIndex: descriptem.startIndex,
-      endIndex: descriptem.endIndex,
-      interviewId: descriptem.interviewId
-    },
-    props.momentId
-  )
+  const payload = {
+    startIndex: descriptem.startIndex,
+    endIndex: descriptem.endIndex,
+    interviewId: descriptem.interviewId,
+    note: descriptem.note
+  }
+  store.addTextSelectionToMoment(payload, props.momentId)
   store.deleteDescriptem(descriptemId)
   history.commitTransaction()
 }
@@ -362,7 +420,7 @@ function onDropMomentInside (sourceMomentId: string) {
     return
   }
   if (canMoveMomentToTarget(sourceMomentId, props.momentId)) {
-    store.moveMoment(sourceMomentId, props.momentId, `in:${props.momentId}`)
+    moveMomentSafe(sourceMomentId, props.momentId, `in:${props.momentId}`)
   }
 }
 
@@ -373,7 +431,7 @@ function onDropMoveOrCreateMoment (sourceMomentId: string, where: string) {
   }
   const targetId = where.startsWith('in:') ? where.slice(3) : props.momentId
   if (canMoveMomentToTarget(sourceMomentId, targetId)) {
-    store.moveMoment(sourceMomentId, props.momentId, where)
+    moveMomentSafe(sourceMomentId, props.momentId, where)
   }
 }
 
@@ -440,7 +498,8 @@ function splitMomentFromDescriptem (descriptemId: string) {
       descriptems: moving.map(d => ({
         startIndex: d.startIndex,
         endIndex: d.endIndex,
-        interviewId: d.interviewId
+        interviewId: d.interviewId,
+        note: d.note
       }))
     }
   })
@@ -481,14 +540,13 @@ function deleteMomentKeepDescriptems () {
 
   history.beginTransaction(`Delete moment ${current.name} keeping descriptems`)
   for (const descriptem of oldDescriptems) {
-    store.addTextSelectionToMoment(
-      {
-        startIndex: descriptem.startIndex,
-        endIndex: descriptem.endIndex,
-        interviewId: descriptem.interviewId
-      },
-      targetId
-    )
+    const payload = {
+      startIndex: descriptem.startIndex,
+      endIndex: descriptem.endIndex,
+      interviewId: descriptem.interviewId,
+      note: descriptem.note
+    }
+    store.addTextSelectionToMoment(payload, targetId)
     store.deleteDescriptem(descriptem.id)
   }
   let nextChildIndex = target.children.length
@@ -550,8 +608,22 @@ const menuActions = computed<NamedAction[]>(() => {
   color: #57606a;
 }
 
-.moment-title-drag {
+.moment-drag-handle {
   align-items: center;
+  gap: 1px;
+  color: #57606a;
+  cursor: grab;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+.moment-drag-handle:hover {
+  background-color: #eef2f6;
+  color: #1f2328;
+}
+
+.moment-drag-handle:active {
+  cursor: grabbing;
 }
 
 .moment-title {
@@ -622,17 +694,17 @@ const menuActions = computed<NamedAction[]>(() => {
 }
 
 .textual-drop-slot {
-  min-height: 10px;
+  min-height: 12px;
   padding: 0 8px;
   margin: 2px 0;
   border-radius: 3px;
   align-items: center;
-  transition: min-height 0.12s ease, background-color 0.12s ease;
+  transition: min-height 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .textual-drop-label {
-  font-size: 0.72rem;
-  color: #6e7781;
+  font-size: 0.74rem;
+  color: #57606a;
   opacity: 0;
   user-select: none;
   transition: opacity 0.12s ease;
@@ -644,7 +716,9 @@ const menuActions = computed<NamedAction[]>(() => {
 }
 
 .textual-drop-slot.is_droppable {
-  min-height: 26px;
+  min-height: 28px;
+  background-color: #e8f1fb;
+  border: 1px dashed #1976d2;
 }
 
 .textual-drop-submoment {

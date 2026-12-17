@@ -8,12 +8,19 @@
       type="descriptem"
       class="textual-descriptem-drag"
       :data="descriptemId">
+      <q-icon
+        class="descriptem-quote-icon"
+        size="xs"
+        name="mdi-format-quote-close-outline"
+        :title="t('highlightTooltip')"
+        @click="toggleHighlight" />
       <span
         class="textual-descriptem-text"
         :title="t('highlightTooltip')"
         @click="toggleHighlight">
         {{ descriptem.text }}
       </span>
+      <NoteIcon :element="descriptem" />
       <div class="textual-descriptem-actions">
         <ElementMenu :actions="menuActions" />
       </div>
@@ -62,6 +69,7 @@ import { useInterfaceStore } from 'stores/interface'
 import DragElement from 'components/DragElement.vue'
 import DescriptemModificationDialog from 'components/DescriptemModificationDialog.vue'
 import ElementMenu from 'components/ElementMenu.vue'
+import NoteIcon from 'components/NoteIcon.vue'
 import type { NamedAction, TextSelection } from 'components/util'
 import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 
@@ -142,6 +150,17 @@ const menuActions = computed<NamedAction[]>(() => [
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
+}
+
+.descriptem-quote-icon {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.descriptem-quote-icon:hover {
+  opacity: 0.8;
 }
 
 .textual-descriptem-text {
