@@ -48,6 +48,16 @@
         icon="mdi-arrow-expand-up"
         :title="t('collapseAll')"
         @click="collapseAll" />
+      <q-btn
+        v-if="interviewOptions.length > 0"
+        flat
+        dense
+        size="sm"
+        class="q-ml-xs"
+        icon="mdi-swap-horizontal"
+        :aria-label="t('swapPanes')"
+        :title="t('swapPanes')"
+        @click="toggleSwapPanes" />
 
       <q-space />
 
@@ -83,7 +93,75 @@
       class="textual-splitter col"
       :limits="[20, 80]">
       <template #before>
-        <div class="hierarchy-pane q-pa-md">
+        <div
+          v-if="!isSwapped"
+          ref="hierarchyPaneRef"
+          class="hierarchy-pane q-pa-md">
+          <template v-if="rootMoment && topLevelMoments.length > 0">
+            <TextualMomentBlock
+              v-for="(moment, index) in topLevelMoments"
+              :key="moment.id"
+              :momentId="moment.id"
+              :momentPathKey="`${selectedInterview?.label ?? ''}::${moment.name}`"
+              :parentMomentId="rootMoment.id"
+              :previousSiblingId="index > 0 ? topLevelMoments[index - 1]?.id ?? null : null"
+              :depth="0"
+              :isLast="index === topLevelMoments.length - 1"
+              :collapsedIds="collapsedIds"
+              :descriptemOrderMap="descriptemOrderByMoment"
+              @toggle-collapse="toggleCollapse"
+              @reorder-descriptem="onReorderDescriptem" />
+          </template>
+
+          <DropZone
+            v-else-if="rootMoment"
+            :data="`in:${rootMoment.id}`"
+            class="empty-root-dropzone"
+            types="upmt/selection upmt/annotation upmt/descriptem upmt/moment"
+            @selection="onDropInitialSelection"
+            @annotation="onDropInitialAnnotation"
+            @descriptem="onDropInitialDescriptem"
+            @moment="onDropInitialMoment">
+            <div class="empty-root-content">
+              <p class="q-mb-sm">{{ t('emptyHierarchyHint') }}</p>
+              <q-btn
+                outline
+                dense
+                no-caps
+                size="sm"
+                icon="mdi-plus"
+                :label="t('createFirstMoment')"
+                @click="createRootMoment" />
+            </div>
+          </DropZone>
+        </div>
+
+        <div
+          v-else
+          class="transcript-pane"
+          @click="onTranscriptClick">
+          <TextAnnotation
+            v-if="selectedInterviewId"
+            class="fit transcript-scroll"
+            :interviewId="selectedInterviewId" />
+        </div>
+      </template>
+
+      <template #after>
+        <div
+          v-if="!isSwapped"
+          class="transcript-pane"
+          @click="onTranscriptClick">
+          <TextAnnotation
+            v-if="selectedInterviewId"
+            class="fit transcript-scroll"
+            :interviewId="selectedInterviewId" />
+        </div>
+
+        <div
+          v-else
+          ref="hierarchyPaneRef"
+          class="hierarchy-pane q-pa-md">
           <template v-if="rootMoment && topLevelMoments.length > 0">
             <TextualMomentBlock
               v-for="(moment, index) in topLevelMoments"
@@ -123,15 +201,6 @@
           </DropZone>
         </div>
       </template>
-
-      <template #after>
-        <div class="transcript-pane">
-          <TextAnnotation
-            v-if="selectedInterviewId"
-            class="fit transcript-scroll"
-            :interviewId="selectedInterviewId" />
-        </div>
-      </template>
     </q-splitter>
   </q-page>
 </template>
@@ -139,10 +208,10 @@
 <script setup lang="ts">
 /**
  * Textual top-to-bottom diachronic hierarchy editor for an interview's moments.
- * Displays moments as stacked blocks of full-text descriptems alongside the native transcript.
+ * Supports horizontal pane swapping and bidirectional transcript-to-moment navigation.
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useTextualMomentsI18n } from 'components/custom/useTextualMomentsI18n'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useProjectStore } from 'stores/projectStore'
 import { useInterfaceStore } from 'stores/interface'
 import { useHistory } from 'stores/plugins/piniaHistory'
@@ -155,6 +224,7 @@ import {
   parseTextSelection,
   saveDescriptemOrderMap
 } from 'components/custom/textualMomentsUtils'
+import { useTextualMomentsI18n } from 'components/custom/useTextualMomentsI18n'
 
 defineOptions({
   name: 'TextualMomentsPage'
@@ -168,11 +238,14 @@ const { t } = useTextualMomentsI18n()
 const store = useProjectStore()
 const istore = useInterfaceStore()
 const history = useHistory()
+const { highlightedDescriptemId, highlightedMomentId } = storeToRefs(istore)
 
 const splitterRatio = ref(55)
+const isSwapped = ref(false)
 const selectedInterviewId = ref('')
 const collapsedIds = ref<Set<string>>(new Set())
 const descriptemOrderByMoment = ref<Record<string, string[]>>({})
+const hierarchyPaneRef = ref<HTMLElement | null>(null)
 
 const project = computed(() => {
   if (!props.projectId) {
@@ -223,6 +296,71 @@ watch(selectedInterview, (interview) => {
   istore.setCurrentInterview(interview)
   collapsedIds.value = new Set()
 }, { immediate: true })
+
+function expandMoment (momentId: string) {
+  if (collapsedIds.value.has(momentId)) {
+    const next = new Set(collapsedIds.value)
+    next.delete(momentId)
+    collapsedIds.value = next
+  }
+}
+
+async function scrollToElement (selector: string) {
+  await nextTick()
+  const element = hierarchyPaneRef.value?.querySelector(selector)
+  if (element) {
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+}
+
+watch(highlightedDescriptemId, async (descriptemId) => {
+  if (!descriptemId) {
+    return
+  }
+  const descriptem = store.getDescriptem(descriptemId)
+  const parentId = descriptem?.justification?.parentId
+  if (parentId && store.getMoment(parentId)) {
+    expandMoment(parentId)
+  }
+  await scrollToElement(`[data-descriptem="${descriptemId}"]`)
+})
+
+watch(highlightedMomentId, async (momentId) => {
+  if (!momentId) {
+    return
+  }
+  expandMoment(momentId)
+  await scrollToElement(`[data-moment="${momentId}"]`)
+})
+
+function onTranscriptClick (event: MouseEvent) {
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed) {
+    return
+  }
+  const target = event.target as HTMLElement | null
+  const span = target?.closest('[data-annotation-ids]') as HTMLElement | null
+  if (!span) {
+    return
+  }
+  const rawIds = span.getAttribute('data-annotation-ids') ?? ''
+  const ids = rawIds.split(/[\s,]+/).filter(Boolean)
+  for (const id of ids) {
+    const descriptem = store.getDescriptem(id)
+    const parentId = descriptem?.justification?.parentId
+    if (descriptem && parentId && store.getMoment(parentId)) {
+      expandMoment(parentId)
+      highlightedDescriptemId.value = descriptem.id
+      void scrollToElement(`[data-descriptem="${descriptem.id}"]`)
+      return
+    }
+  }
+}
+
+function toggleSwapPanes () {
+  isSwapped.value = !isSwapped.value
+  splitterRatio.value = 100 - splitterRatio.value
+}
 
 function onReorderDescriptem (momentId: string, orderedIds: string[]) {
   const next = {

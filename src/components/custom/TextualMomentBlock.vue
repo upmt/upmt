@@ -16,6 +16,7 @@
 
     <section
       class="textual-moment-block"
+      :class="{ 'is-highlighted-moment': isHighlightedMoment }"
       :style="blockAccentStyle">
       <DropZone
         data="add"
@@ -111,7 +112,8 @@
             @descriptem="onDropReorderDescriptem">
             <TextualDescriptemItem
               class="full-width"
-              :descriptemId="descriptem.id" />
+              :descriptemId="descriptem.id"
+              @split-from-here="splitMomentFromDescriptem" />
           </DropZone>
           <p
             v-if="orderedDescriptems.length === 0"
@@ -169,6 +171,7 @@
  * Collapse hides only descriptems while keeping all sub-moment titles visible at every level.
  */
 import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useProjectStore } from 'stores/projectStore'
 import { useInterfaceStore } from 'stores/interface'
 import { useHistory } from 'stores/plugins/piniaHistory'
@@ -216,8 +219,10 @@ const { t } = useTextualMomentsI18n()
 const store = useProjectStore()
 const istore = useInterfaceStore()
 const history = useHistory()
+const { highlightedMomentId } = storeToRefs(istore)
 
 const moment = computed(() => store.getMoment(props.momentId))
+const isHighlightedMoment = computed(() => highlightedMomentId.value === props.momentId)
 const currentMomentKey = computed(() => props.momentPathKey || moment.value?.name || props.momentId)
 const descriptems = computed(() => moment.value?.justification?.descriptems ?? [])
 const orderedDescriptems = computed(() =>
@@ -227,6 +232,15 @@ const isCollapsed = computed(() => props.collapsedIds.has(props.momentId))
 
 const canPromote = computed(() => props.depth > 0 && Boolean(props.parentMomentId))
 const canDemote = computed(() => Boolean(props.previousSiblingId))
+const fallbackTargetMomentId = computed<string | null>(() => {
+  if (props.previousSiblingId) {
+    return props.previousSiblingId
+  }
+  if (props.depth > 0 && props.parentMomentId) {
+    return props.parentMomentId
+  }
+  return null
+})
 
 const momentName = computed({
   get: () => moment.value?.name ?? '',
@@ -392,10 +406,113 @@ function onDropCreateFromDescriptem (descriptemId: string, where: string) {
   }
 }
 
-const menuActions = computed<NamedAction[]>(() => [
-  [t('addSubMoment'), createEmptySubMoment],
-  [t('deleteMoment'), () => store.deleteMoment(props.momentId)]
-])
+function splitMomentFromDescriptem (descriptemId: string) {
+  const current = moment.value
+  const parent = store.getMoment(props.parentMomentId)
+  if (!current || !parent) {
+    return
+  }
+  const list = orderedDescriptems.value
+  const splitIndex = list.findIndex(d => d.id === descriptemId)
+  if (splitIndex === -1) {
+    return
+  }
+  const remaining = list.slice(0, splitIndex)
+  const moving = list.slice(splitIndex)
+  const insertIndex = current.childIndex + 1
+  const newName = istore.newMomentId()
+  const siblingsAfter = parent.children.filter(c => c.childIndex >= insertIndex)
+  const repo = store.getRepo()
+
+  history.beginTransaction(`Split moment ${current.name}`)
+  repo.Moment.save({
+    name: newName,
+    parentId: parent.id,
+    childIndex: insertIndex,
+    interviewId: current.interviewId,
+    isExpanded: true,
+    specificsynchronicmodel: repo.SpecificSynchronicModel.make({
+      name: 'Initial',
+      categories: []
+    }),
+    justification: {
+      name: '',
+      descriptems: moving.map(d => ({
+        startIndex: d.startIndex,
+        endIndex: d.endIndex,
+        interviewId: d.interviewId
+      }))
+    }
+  })
+  siblingsAfter.forEach(sibling => {
+    store.updateMoment(sibling.id, { childIndex: sibling.childIndex + 1 })
+  })
+  moving.forEach(d => {
+    store.deleteDescriptem(d.id)
+  })
+  history.commitTransaction()
+
+  if (props.descriptemOrderMap[currentMomentKey.value]) {
+    emit('reorder-descriptem', currentMomentKey.value, remaining.map(d => getDescriptemStableKey(d)))
+    const slashIdx = currentMomentKey.value.lastIndexOf('/')
+    const colonIdx = currentMomentKey.value.indexOf('::')
+    const newMomentKey = slashIdx !== -1
+      ? `${currentMomentKey.value.slice(0, slashIdx)}/${newName}`
+      : colonIdx !== -1
+        ? `${currentMomentKey.value.slice(0, colonIdx)}::${newName}`
+        : newName
+    emit('reorder-descriptem', newMomentKey, moving.map(d => getDescriptemStableKey(d)))
+  }
+}
+
+function deleteMomentKeepDescriptems () {
+  const targetId = fallbackTargetMomentId.value
+  const current = moment.value
+  if (!targetId || !current) {
+    return
+  }
+  const target = store.getMoment(targetId)
+  if (!target) {
+    return
+  }
+  const oldDescriptems = [...orderedDescriptems.value]
+  const childrenToReparent = [...current.children]
+  const repo = store.getRepo()
+
+  history.beginTransaction(`Delete moment ${current.name} keeping descriptems`)
+  for (const descriptem of oldDescriptems) {
+    store.addTextSelectionToMoment(
+      {
+        startIndex: descriptem.startIndex,
+        endIndex: descriptem.endIndex,
+        interviewId: descriptem.interviewId
+      },
+      targetId
+    )
+    store.deleteDescriptem(descriptem.id)
+  }
+  let nextChildIndex = target.children.length
+  for (const child of childrenToReparent) {
+    store.updateMoment(child.id, {
+      parentId: targetId,
+      childIndex: nextChildIndex++
+    })
+  }
+  repo.Moment.where('id', props.momentId).delete()
+  repo.Justification.where('parentId', props.momentId).delete()
+  history.commitTransaction()
+}
+
+const menuActions = computed<NamedAction[]>(() => {
+  const actions: NamedAction[] = [
+    [t('addSubMoment'), createEmptySubMoment]
+  ]
+  if (fallbackTargetMomentId.value) {
+    actions.push([t('deleteMomentKeepDescriptems'), deleteMomentKeepDescriptems])
+  }
+  actions.push([t('deleteMoment'), () => store.deleteMoment(props.momentId)])
+  return actions
+})
 </script>
 
 <style scoped>
@@ -408,6 +525,10 @@ const menuActions = computed<NamedAction[]>(() => [
   border-left: 3px solid #9aa5b1;
   padding-left: 12px;
   margin: 2px 0;
+}
+
+.textual-moment-block.is-highlighted-moment > .textual-moment-content-dropzone {
+  background-color: var(--highlighted-color, #fff3cd);
 }
 
 .textual-moment-content-dropzone {

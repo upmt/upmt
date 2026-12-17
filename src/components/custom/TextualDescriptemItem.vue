@@ -69,6 +69,10 @@ const props = defineProps<{
   descriptemId: string
 }>()
 
+const emit = defineEmits<{
+  'split-from-here': [descriptemId: string]
+}>()
+
 const { t } = useTextualMomentsI18n()
 const store = useProjectStore()
 const istore = useInterfaceStore()
@@ -108,6 +112,7 @@ function saveDescriptemBounds () {
 }
 
 const menuActions = computed<NamedAction[]>(() => [
+  [t('splitMomentFromHere'), () => emit('split-from-here', props.descriptemId)],
   [t('editDescriptem'), openEditDialog],
   [t('duplicateDescriptem'), () => store.duplicateDescriptem(props.descriptemId)],
   [t('deleteDescriptem'), () => store.deleteDescriptem(props.descriptemId)]
