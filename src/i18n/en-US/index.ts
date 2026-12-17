@@ -3,5 +3,40 @@
 
 export default {
   failed: 'Action failed',
-  success: 'Action was successful'
+  success: 'Action was successful',
+  textualMoments: {
+    menuLabel: 'Textual diachronic hierarchy',
+    interviewLabel: 'Interview',
+    newMoment: 'New moment',
+    newMomentTooltip: 'Click or drag to create a new moment',
+    expandAll: 'Expand all blocks',
+    collapseAll: 'Collapse all blocks',
+    swapPanes: 'Swap hierarchy and transcript panes',
+    expand: 'Expand block',
+    collapse: 'Collapse block',
+    undo: 'Undo',
+    redo: 'Redo',
+    noInterviews: 'No interviews in this project.',
+    emptyHierarchyHint: 'Drag a text selection from the transcript here to create the first moment.',
+    createFirstMoment: 'Create first moment',
+    dropBefore: 'Drop here to create or move a moment before',
+    dropAfter: 'Drop here to create or move a moment after',
+    dropSubMoment: 'Drop here to create or move a sub-moment',
+    dropDescriptemHint: 'Drop text from the transcript to add a descriptem',
+    addSubMoment: 'Add sub-moment',
+    deleteMomentKeepDescriptems: 'Delete (keep descriptems)',
+    deleteMoment: 'Delete moment',
+    promoteMoment: 'Move up one level',
+    demoteMoment: 'Move down one level',
+    dragMomentTooltip: 'Drag to move this moment (with all its descriptems) before, after, or under another moment',
+    collapsedSummary: '{descriptems} descriptems',
+    highlightTooltip: 'Click to highlight in transcript',
+    splitMomentFromHere: 'Create moment from here',
+    editDescriptem: 'Edit fragment',
+    editDescriptemTitle: 'Select the appropriate text fragment',
+    cancel: 'Cancel',
+    save: 'Save',
+    duplicateDescriptem: 'Duplicate',
+    deleteDescriptem: 'Delete'
+  }
 }

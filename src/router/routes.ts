@@ -9,6 +9,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'home', redirect: '/' },
       { path: 'spreadsheet/:projectId', name: 'spreadsheet', component: () => import('pages/GenericVisualisationPage.vue'), props: true },
       { path: 'descriptems/:projectId', name: 'descriptems', component: () => import('pages/DescriptemPage.vue'), props: true },
+      { path: 'textual-moments/:projectId', name: 'textual-moments', component: () => import('pages/custom/TextualMomentsPage.vue'), props: true },
       { path: 'models/:projectId', name: 'models', component: () => import('pages/SynchronicModelsPage.vue'), props: true },
       { path: 'specificsynchroniccategories/:projectId',
         name: 'specificsynchroniccategories',

@@ -225,6 +225,7 @@
 <script setup lang="ts">
 
   import { ref, computed, onMounted } from 'vue'
+  import enUS from 'src/i18n/en-US'
   import { useQuasar } from 'quasar'
   import { storeToRefs } from 'pinia'
   import { useHistory } from 'stores/plugins/piniaHistory'
@@ -327,6 +328,11 @@
               label: "Descriptems",
               icon: 'mdi-format-quote-close-outline',
               link: `/descriptems/${currentProjectId.value}`
+          })
+          menu.push({
+              label: enUS.textualMoments.menuLabel,
+              icon: 'mdi-format-list-text',
+              link: `/textual-moments/${currentProjectId.value}`
           })
       }
       if (isExpertMode.value) {
