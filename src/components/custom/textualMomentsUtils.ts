@@ -174,6 +174,18 @@ export function loadDescriptemOrderMap (projectId: string): Record<string, strin
 }
 
 /**
+ * Compute the stable path key for a new sibling moment created next to `currentKey`.
+ */
+export function computeSiblingMomentKey (currentKey: string, newName: string): string {
+  const slashIdx = currentKey.lastIndexOf('/')
+  if (slashIdx !== -1) {
+    return `${currentKey.slice(0, slashIdx)}/${newName}`
+  }
+  const colonIdx = currentKey.indexOf('::')
+  return colonIdx !== -1 ? `${currentKey.slice(0, colonIdx)}::${newName}` : newName
+}
+
+/**
  * Persist the per-moment local descriptem order map for a project in localStorage.
  */
 export function saveDescriptemOrderMap (

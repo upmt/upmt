@@ -1,16 +1,13 @@
 <template>
-  <div
-    v-if="moment"
-    class="textual-moment-wrapper"
-    :data-moment="momentId">
+  <div v-if="moment" class="textual-moment-wrapper" :data-moment="momentId">
     <DropZone
       data="before"
       class="textual-drop-slot"
       types="upmt/moment upmt/selection upmt/descriptem upmt/annotation"
       @moment="onDropMoveOrCreateMoment"
-      @selection="onDropCreateFromSelection"
-      @annotation="onDropCreateFromAnnotation"
-      @descriptem="onDropCreateFromDescriptem">
+      @selection="(p, w) => onDropCreateMoment('selection', p, w)"
+      @annotation="(p, w) => onDropCreateMoment('annotation', p, w)"
+      @descriptem="(p, w) => onDropCreateMoment('descriptem', p, w)">
       <span class="textual-drop-label">{{ t('dropBefore') }}</span>
     </DropZone>
 
@@ -22,51 +19,32 @@
         data="add"
         class="textual-moment-content-dropzone"
         types="upmt/selection upmt/annotation upmt/descriptem upmt/moment"
-        @selection="onDropAddSelection"
-        @annotation="onDropAddAnnotation"
+        @selection="p => onDropAddToMoment('selection', p)"
+        @annotation="p => onDropAddToMoment('annotation', p)"
         @descriptem="onDropMoveDescriptem"
         @moment="onDropMomentInside">
         <header class="textual-moment-header">
           <q-btn
-            flat
-            dense
-            round
-            size="xs"
-            class="collapse-btn"
+            flat dense round size="xs" class="collapse-btn"
             :icon="isCollapsed ? 'mdi-chevron-right' : 'mdi-chevron-down'"
             :aria-label="isCollapsed ? t('expand') : t('collapse')"
             @click="emit('toggle-collapse', momentId)" />
 
-          <DragElement
-            type="moment"
-            class="moment-drag-handle"
-            :data="momentId"
-            :title="t('dragMomentTooltip')">
-            <q-icon
-              size="xs"
-              name="mdi-drag-vertical" />
-            <q-icon
-              size="xs"
-              name="mdi-alpha-d-box-outline" />
+          <DragElement type="moment" class="moment-drag-handle" :data="momentId" :title="t('dragMomentTooltip')">
+            <q-icon size="xs" name="mdi-drag-vertical" />
+            <q-icon size="xs" name="mdi-alpha-d-box-outline" />
           </DragElement>
 
           <span class="moment-title">
             {{ momentName }}
-            <q-popup-edit
-              v-model="momentName"
-              auto-save
-              v-slot="scope">
-              <MomentNameInput
-                :moment="moment"
-                @change="scope.cancel" />
+            <q-popup-edit v-model="momentName" auto-save v-slot="scope">
+              <MomentNameInput :moment="moment" @change="scope.cancel" />
             </q-popup-edit>
           </span>
 
           <NoteIcon :element="moment" />
 
-          <span
-            v-if="isCollapsed && orderedDescriptems.length > 0"
-            class="collapsed-summary">
+          <span v-if="isCollapsed && orderedDescriptems.length > 0" class="collapsed-summary">
             ({{ t('collapsedSummary', { descriptems: orderedDescriptems.length }) }})
           </span>
 
@@ -74,43 +52,22 @@
 
           <div class="moment-level-controls">
             <q-btn
-              flat
-              dense
-              round
-              size="xs"
-              icon="mdi-arrow-left"
-              :disable="!canPromote"
-              :aria-label="t('promoteMoment')"
-              :title="t('promoteMoment')"
+              flat dense round size="xs" icon="mdi-arrow-left"
+              :disable="!canPromote" :aria-label="t('promoteMoment')" :title="t('promoteMoment')"
               @click="promoteMoment" />
             <q-btn
-              flat
-              dense
-              round
-              size="xs"
-              icon="mdi-arrow-right"
-              :disable="!canDemote"
-              :aria-label="t('demoteMoment')"
-              :title="t('demoteMoment')"
+              flat dense round size="xs" icon="mdi-arrow-right"
+              :disable="!canDemote" :aria-label="t('demoteMoment')" :title="t('demoteMoment')"
               @click="demoteMoment" />
           </div>
 
           <div class="moment-actions">
-            <q-btn
-              flat
-              dense
-              round
-              size="xs"
-              icon="mdi-plus"
-              :title="t('addSubMoment')"
-              @click="createEmptySubMoment" />
+            <q-btn flat dense round size="xs" icon="mdi-plus" :title="t('addSubMoment')" @click="createEmptySubMoment" />
             <ElementMenu :actions="menuActions" />
           </div>
         </header>
 
-        <div
-          v-if="!isCollapsed"
-          class="textual-moment-descriptems">
+        <div v-if="!isCollapsed" class="textual-moment-descriptems">
           <DropZone
             v-for="descriptem in orderedDescriptems"
             :key="descriptem.id"
@@ -121,11 +78,9 @@
             <TextualDescriptemItem
               class="full-width"
               :descriptemId="descriptem.id"
-              @split-from-here="splitMomentFromDescriptem" />
+              @split-from-here="onSplitFromDescriptem" />
           </DropZone>
-          <p
-            v-if="orderedDescriptems.length === 0"
-            class="empty-descriptems-hint">
+          <p v-if="orderedDescriptems.length === 0" class="empty-descriptems-hint">
             {{ t('dropDescriptemHint') }}
           </p>
         </div>
@@ -151,9 +106,9 @@
           class="textual-drop-slot textual-drop-submoment"
           types="upmt/moment upmt/selection upmt/descriptem upmt/annotation"
           @moment="onDropMoveOrCreateMoment"
-          @selection="onDropCreateFromSelection"
-          @annotation="onDropCreateFromAnnotation"
-          @descriptem="onDropCreateFromDescriptem">
+          @selection="(p, w) => onDropCreateMoment('selection', p, w)"
+          @annotation="(p, w) => onDropCreateMoment('annotation', p, w)"
+          @descriptem="(p, w) => onDropCreateMoment('descriptem', p, w)">
           <span class="textual-drop-label">{{ t('dropSubMoment') }}</span>
         </DropZone>
       </div>
@@ -165,9 +120,9 @@
       class="textual-drop-slot"
       types="upmt/moment upmt/selection upmt/descriptem upmt/annotation"
       @moment="onDropMoveOrCreateMoment"
-      @selection="onDropCreateFromSelection"
-      @annotation="onDropCreateFromAnnotation"
-      @descriptem="onDropCreateFromDescriptem">
+      @selection="(p, w) => onDropCreateMoment('selection', p, w)"
+      @annotation="(p, w) => onDropCreateMoment('annotation', p, w)"
+      @descriptem="(p, w) => onDropCreateMoment('descriptem', p, w)">
       <span class="textual-drop-label">{{ t('dropAfter') }}</span>
     </DropZone>
   </div>
@@ -191,17 +146,23 @@ import ElementMenu from 'components/ElementMenu.vue'
 import type { NamedAction } from 'components/util'
 import TextualDescriptemItem from './TextualDescriptemItem.vue'
 import {
+  computeSiblingMomentKey,
   getDescriptemStableKey,
   isDescendantOrSelf,
   orderDescriptems,
-  parseTextSelection,
   reorderIdList
 } from './textualMomentsUtils'
+import {
+  deleteMomentKeepingDescriptems,
+  moveDescriptemToMoment,
+  moveMomentSafe,
+  resolveDroppedSelection,
+  splitMomentAtDescriptem,
+  type DropSourceKind
+} from './textualMomentsActions'
 import { useTextualMomentsI18n } from './useTextualMomentsI18n'
 
-defineOptions({
-  name: 'TextualMomentBlock'
-})
+defineOptions({ name: 'TextualMomentBlock' })
 
 const props = withDefaults(defineProps<{
   momentId: string
@@ -232,111 +193,62 @@ const { highlightedMomentId } = storeToRefs(istore)
 const moment = computed(() => store.getMoment(props.momentId))
 const isHighlightedMoment = computed(() => highlightedMomentId.value === props.momentId)
 const currentMomentKey = computed(() => props.momentPathKey || moment.value?.name || props.momentId)
-const descriptems = computed(() => moment.value?.justification?.descriptems ?? [])
 const orderedDescriptems = computed(() =>
-  orderDescriptems(descriptems.value, props.descriptemOrderMap[currentMomentKey.value])
+  orderDescriptems(moment.value?.justification?.descriptems ?? [], props.descriptemOrderMap[currentMomentKey.value])
 )
 const isCollapsed = computed(() => props.collapsedIds.has(props.momentId))
 
 const canPromote = computed(() => props.depth > 0 && Boolean(props.parentMomentId))
 const canDemote = computed(() => Boolean(props.previousSiblingId))
-const fallbackTargetMomentId = computed<string | null>(() => {
-  if (props.previousSiblingId) {
-    return props.previousSiblingId
-  }
-  if (props.depth > 0 && props.parentMomentId) {
-    return props.parentMomentId
-  }
-  return null
-})
+const fallbackTargetMomentId = computed<string | null>(() =>
+  props.previousSiblingId || (props.depth > 0 && props.parentMomentId ? props.parentMomentId : null)
+)
 
 const momentName = computed({
   get: () => moment.value?.name ?? '',
-  set: (value: string) => {
-    store.updateMoment(props.momentId, { name: value })
-  }
+  set: (value: string) => store.updateMoment(props.momentId, { name: value })
 })
 
-const blockAccentStyle = computed(() => {
-  const color = moment.value?.color
-  return color ? { borderLeftColor: color } : undefined
-})
+const blockAccentStyle = computed(() =>
+  moment.value?.color ? { borderLeftColor: moment.value.color } : undefined
+)
 
 function canMoveMomentToTarget (sourceMomentId: string, targetMomentId: string): boolean {
   return !isDescendantOrSelf(targetMomentId, sourceMomentId, id => store.getMoment(id))
 }
 
-function moveMomentSafe (sourceMomentId: string, referenceMomentId: string, where: string) {
-  const source = store.getMoment(sourceMomentId)
-  const reference = store.getMoment(referenceMomentId)
-  if (!source || !reference) {
-    return
-  }
-
-  let destination = reference
-  let insertIndex = 0
-  if (where.startsWith('in:')) {
-    const target = store.getMoment(where.slice(3))
-    if (!target) {
-      return
-    }
-    destination = target
-    insertIndex = destination.children.length
-  } else if (where === 'before' || where === 'after') {
-    const parent = store.getMoment(reference.parentId)
-    if (!parent) {
-      return
-    }
-    destination = parent
-    const refIndex = destination.children.findIndex(c => c.id === reference.id)
-    if (refIndex === -1) {
-      return
-    }
-    insertIndex = where === 'before' ? refIndex : refIndex + 1
-  }
-
-  const oldParentId = source.parentId
-  const siblingIds = destination.children.map(c => c.id)
-  const existingIndex = siblingIds.indexOf(sourceMomentId)
-  if (existingIndex !== -1) {
-    siblingIds.splice(existingIndex, 1)
-    if (existingIndex < insertIndex) {
-      insertIndex -= 1
-    }
-  }
-  siblingIds.splice(insertIndex, 0, sourceMomentId)
-
-  history.beginTransaction(`Move moment ${source.name}`)
-  store.updateMoment(sourceMomentId, { parentId: destination.id, childIndex: insertIndex })
-  siblingIds.forEach((id, index) => {
-    store.updateMoment(id, { childIndex: index })
-  })
-  if (oldParentId && oldParentId !== destination.id) {
-    const oldParent = store.getMoment(oldParentId)
-    oldParent?.children
-      .filter(c => c.id !== sourceMomentId)
-      .forEach((child, index) => {
-        store.updateMoment(child.id, { childIndex: index })
-      })
-  }
-  history.commitTransaction()
+function createEmptySubMoment () {
+  store.addMoment(istore.newMomentId(), props.momentId, `in:${props.momentId}`)
 }
 
 function promoteMoment () {
   if (canPromote.value) {
-    moveMomentSafe(props.momentId, props.parentMomentId, 'after')
+    moveMomentSafe(store, history, props.momentId, props.parentMomentId, 'after')
   }
 }
 
 function demoteMoment () {
-  if (!props.previousSiblingId) {
-    return
+  if (props.previousSiblingId) {
+    moveMomentSafe(store, history, props.momentId, props.previousSiblingId, `in:${props.previousSiblingId}`)
   }
-  const previousSibling = store.getMoment(props.previousSiblingId)
-  if (!previousSibling) {
-    return
+}
+
+function onDropAddToMoment (kind: DropSourceKind, payload: string) {
+  const selection = resolveDroppedSelection(kind, payload, store)
+  if (selection) {
+    store.addTextSelectionToMoment(selection, props.momentId)
   }
-  moveMomentSafe(props.momentId, previousSibling.id, `in:${previousSibling.id}`)
+}
+
+function onDropCreateMoment (kind: DropSourceKind, payload: string, where: string) {
+  const selection = resolveDroppedSelection(kind, payload, store)
+  if (selection && moment.value) {
+    store.addMoment(istore.newMomentId(), props.momentId, where, selection)
+  }
+}
+
+function onDropMoveDescriptem (descriptemId: string) {
+  moveDescriptemToMoment(store, history, descriptemId, props.momentId)
 }
 
 function onDropReorderDescriptem (draggedId: string, targetId: string, event: DragEvent) {
@@ -348,79 +260,28 @@ function onDropReorderDescriptem (draggedId: string, targetId: string, event: Dr
   if (draggedId === targetId) {
     return
   }
-  const currentKeys = orderedDescriptems.value.map(d => getDescriptemStableKey(d))
   const draggedItem = orderedDescriptems.value.find(d => d.id === draggedId)
   const targetItem = orderedDescriptems.value.find(d => d.id === targetId)
   if (!draggedItem || !targetItem) {
     return
   }
+  const currentKeys = orderedDescriptems.value.map(getDescriptemStableKey)
   const draggedKey = getDescriptemStableKey(draggedItem)
   const targetKey = getDescriptemStableKey(targetItem)
-  const draggedIndex = currentKeys.indexOf(draggedKey)
-  const targetIndex = currentKeys.indexOf(targetKey)
-
-  let position: 'before' | 'after' = draggedIndex > targetIndex ? 'before' : 'after'
+  let position: 'before' | 'after' = currentKeys.indexOf(draggedKey) > currentKeys.indexOf(targetKey) ? 'before' : 'after'
   const targetEl = event.currentTarget as HTMLElement | null
   if (targetEl && event.clientY > 0) {
     const rect = targetEl.getBoundingClientRect()
     position = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
   }
-  const nextKeys = reorderIdList(currentKeys, draggedKey, targetKey, position)
-  emit('reorder-descriptem', currentMomentKey.value, nextKeys)
-}
-
-function onDropAddSelection (selectionData: string) {
-  const selection = parseTextSelection(selectionData)
-  if (selection) {
-    store.addTextSelectionToMoment(selection, props.momentId)
-  }
-}
-
-function onDropAddAnnotation (annotationId: string) {
-  const annotation = store.getAnnotation(annotationId)
-  if (annotation) {
-    store.addTextSelectionToMoment(
-      {
-        startIndex: annotation.startIndex,
-        endIndex: annotation.endIndex,
-        interviewId: annotation.interviewId
-      },
-      props.momentId
-    )
-  }
-}
-
-function onDropMoveDescriptem (descriptemId: string) {
-  const descriptem = store.getDescriptem(descriptemId)
-  if (!descriptem) {
-    return
-  }
-  if (descriptem.justification?.parentId === props.momentId) {
-    return
-  }
-  history.beginTransaction(`Move descriptem to moment ${props.momentId}`)
-  const payload = {
-    startIndex: descriptem.startIndex,
-    endIndex: descriptem.endIndex,
-    interviewId: descriptem.interviewId,
-    note: descriptem.note
-  }
-  store.addTextSelectionToMoment(payload, props.momentId)
-  store.deleteDescriptem(descriptemId)
-  history.commitTransaction()
-}
-
-function createEmptySubMoment () {
-  store.addMoment(istore.newMomentId(), props.momentId, `in:${props.momentId}`)
+  emit('reorder-descriptem', currentMomentKey.value, reorderIdList(currentKeys, draggedKey, targetKey, position))
 }
 
 function onDropMomentInside (sourceMomentId: string) {
   if (!sourceMomentId) {
     createEmptySubMoment()
-    return
-  }
-  if (canMoveMomentToTarget(sourceMomentId, props.momentId)) {
-    moveMomentSafe(sourceMomentId, props.momentId, `in:${props.momentId}`)
+  } else if (canMoveMomentToTarget(sourceMomentId, props.momentId)) {
+    moveMomentSafe(store, history, sourceMomentId, props.momentId, `in:${props.momentId}`)
   }
 }
 
@@ -431,142 +292,34 @@ function onDropMoveOrCreateMoment (sourceMomentId: string, where: string) {
   }
   const targetId = where.startsWith('in:') ? where.slice(3) : props.momentId
   if (canMoveMomentToTarget(sourceMomentId, targetId)) {
-    moveMomentSafe(sourceMomentId, props.momentId, where)
+    moveMomentSafe(store, history, sourceMomentId, props.momentId, where)
   }
 }
 
-function onDropCreateFromSelection (selectionData: string, where: string) {
-  const selection = parseTextSelection(selectionData)
-  if (selection && moment.value) {
-    store.addMoment(istore.newMomentId(), props.momentId, where, selection)
+function onSplitFromDescriptem (descriptemId: string) {
+  const result = splitMomentAtDescriptem(
+    store, history, istore, props.momentId, props.parentMomentId, orderedDescriptems.value, descriptemId
+  )
+  if (result && props.descriptemOrderMap[currentMomentKey.value]) {
+    emit('reorder-descriptem', currentMomentKey.value, result.remaining.map(getDescriptemStableKey))
+    emit(
+      'reorder-descriptem',
+      computeSiblingMomentKey(currentMomentKey.value, result.newName),
+      result.moving.map(getDescriptemStableKey)
+    )
   }
 }
 
-function onDropCreateFromAnnotation (annotationId: string, where: string) {
-  const annotation = store.getAnnotation(annotationId)
-  if (annotation && moment.value) {
-    store.addMoment(istore.newMomentId(), props.momentId, where, {
-      startIndex: annotation.startIndex,
-      endIndex: annotation.endIndex,
-      interviewId: annotation.interviewId
-    })
+function onDeleteKeepDescriptems () {
+  if (fallbackTargetMomentId.value) {
+    deleteMomentKeepingDescriptems(store, history, props.momentId, fallbackTargetMomentId.value, orderedDescriptems.value)
   }
-}
-
-function onDropCreateFromDescriptem (descriptemId: string, where: string) {
-  const descriptem = store.getDescriptem(descriptemId)
-  if (descriptem && moment.value) {
-    store.addMoment(istore.newMomentId(), props.momentId, where, {
-      startIndex: descriptem.startIndex,
-      endIndex: descriptem.endIndex,
-      interviewId: descriptem.interviewId
-    })
-  }
-}
-
-function splitMomentFromDescriptem (descriptemId: string) {
-  const current = moment.value
-  const parent = store.getMoment(props.parentMomentId)
-  if (!current || !parent) {
-    return
-  }
-  const list = orderedDescriptems.value
-  const splitIndex = list.findIndex(d => d.id === descriptemId)
-  if (splitIndex === -1) {
-    return
-  }
-  const remaining = list.slice(0, splitIndex)
-  const moving = list.slice(splitIndex)
-  const insertIndex = current.childIndex + 1
-  const newName = istore.newMomentId()
-  const siblingsAfter = parent.children.filter(c => c.childIndex >= insertIndex)
-  const repo = store.getRepo()
-
-  history.beginTransaction(`Split moment ${current.name}`)
-  repo.Moment.save({
-    name: newName,
-    parentId: parent.id,
-    childIndex: insertIndex,
-    interviewId: current.interviewId,
-    isExpanded: true,
-    specificsynchronicmodel: repo.SpecificSynchronicModel.make({
-      name: 'Initial',
-      categories: []
-    }),
-    justification: {
-      name: '',
-      descriptems: moving.map(d => ({
-        startIndex: d.startIndex,
-        endIndex: d.endIndex,
-        interviewId: d.interviewId,
-        note: d.note
-      }))
-    }
-  })
-  siblingsAfter.forEach(sibling => {
-    store.updateMoment(sibling.id, { childIndex: sibling.childIndex + 1 })
-  })
-  moving.forEach(d => {
-    store.deleteDescriptem(d.id)
-  })
-  history.commitTransaction()
-
-  if (props.descriptemOrderMap[currentMomentKey.value]) {
-    emit('reorder-descriptem', currentMomentKey.value, remaining.map(d => getDescriptemStableKey(d)))
-    const slashIdx = currentMomentKey.value.lastIndexOf('/')
-    const colonIdx = currentMomentKey.value.indexOf('::')
-    const newMomentKey = slashIdx !== -1
-      ? `${currentMomentKey.value.slice(0, slashIdx)}/${newName}`
-      : colonIdx !== -1
-        ? `${currentMomentKey.value.slice(0, colonIdx)}::${newName}`
-        : newName
-    emit('reorder-descriptem', newMomentKey, moving.map(d => getDescriptemStableKey(d)))
-  }
-}
-
-function deleteMomentKeepDescriptems () {
-  const targetId = fallbackTargetMomentId.value
-  const current = moment.value
-  if (!targetId || !current) {
-    return
-  }
-  const target = store.getMoment(targetId)
-  if (!target) {
-    return
-  }
-  const oldDescriptems = [...orderedDescriptems.value]
-  const childrenToReparent = [...current.children]
-  const repo = store.getRepo()
-
-  history.beginTransaction(`Delete moment ${current.name} keeping descriptems`)
-  for (const descriptem of oldDescriptems) {
-    const payload = {
-      startIndex: descriptem.startIndex,
-      endIndex: descriptem.endIndex,
-      interviewId: descriptem.interviewId,
-      note: descriptem.note
-    }
-    store.addTextSelectionToMoment(payload, targetId)
-    store.deleteDescriptem(descriptem.id)
-  }
-  let nextChildIndex = target.children.length
-  for (const child of childrenToReparent) {
-    store.updateMoment(child.id, {
-      parentId: targetId,
-      childIndex: nextChildIndex++
-    })
-  }
-  repo.Moment.where('id', props.momentId).delete()
-  repo.Justification.where('parentId', props.momentId).delete()
-  history.commitTransaction()
 }
 
 const menuActions = computed<NamedAction[]>(() => {
-  const actions: NamedAction[] = [
-    [t('addSubMoment'), createEmptySubMoment]
-  ]
+  const actions: NamedAction[] = [[t('addSubMoment'), createEmptySubMoment]]
   if (fallbackTargetMomentId.value) {
-    actions.push([t('deleteMomentKeepDescriptems'), deleteMomentKeepDescriptems])
+    actions.push([t('deleteMomentKeepDescriptems'), onDeleteKeepDescriptems])
   }
   actions.push([t('deleteMoment'), () => store.deleteMoment(props.momentId)])
   return actions
@@ -574,7 +327,11 @@ const menuActions = computed<NamedAction[]>(() => {
 </script>
 
 <style scoped>
-.textual-moment-wrapper {
+.textual-moment-wrapper,
+.textual-moment-content-dropzone,
+.textual-moment-descriptems,
+.descriptem-reorder-dropzone,
+.textual-moment-children {
   display: flex;
   flex-direction: column;
 }
@@ -590,8 +347,6 @@ const menuActions = computed<NamedAction[]>(() => {
 }
 
 .textual-moment-content-dropzone {
-  display: flex;
-  flex-direction: column;
   padding: 4px 6px;
   border-radius: 4px;
 }
@@ -604,7 +359,8 @@ const menuActions = computed<NamedAction[]>(() => {
   min-height: 28px;
 }
 
-.collapse-btn {
+.collapse-btn,
+.moment-level-controls {
   color: #57606a;
 }
 
@@ -617,7 +373,8 @@ const menuActions = computed<NamedAction[]>(() => {
   border-radius: 3px;
 }
 
-.moment-drag-handle:hover {
+.moment-drag-handle:hover,
+.moment-title:hover {
   background-color: #eef2f6;
   color: #1f2328;
 }
@@ -635,28 +392,21 @@ const menuActions = computed<NamedAction[]>(() => {
   border-radius: 3px;
 }
 
-.moment-title:hover {
-  background-color: #eef2f6;
-}
-
 .collapsed-summary {
   font-size: 0.8rem;
   color: #6e7781;
   margin-left: 4px;
 }
 
-.moment-level-controls {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 2px;
-  color: #57606a;
-}
-
+.moment-level-controls,
 .moment-actions {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 2px;
+}
+
+.moment-actions {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -666,16 +416,12 @@ const menuActions = computed<NamedAction[]>(() => {
 }
 
 .textual-moment-descriptems {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
   margin-top: 4px;
 }
 
 .descriptem-reorder-dropzone {
   width: 100%;
-  display: flex;
-  flex-direction: column;
   border-radius: 3px;
 }
 
@@ -687,8 +433,6 @@ const menuActions = computed<NamedAction[]>(() => {
 }
 
 .textual-moment-children {
-  display: flex;
-  flex-direction: column;
   margin-top: 4px;
   margin-left: 10px;
 }
